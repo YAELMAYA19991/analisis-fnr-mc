@@ -1937,12 +1937,13 @@ def template_roster_from_upload(data, include_other_roles=False):
 
             def _scheme_from_title(value):
                 _title=norm(value)
-                if "4x3" not in _title.replace(" ",""): return ""
+                _compact=re.sub(r"[^a-z0-9]","",_title)
+                if "4x3" not in _compact: return ""
                 return "4x3_nocturno" if "nocturno" in _title else "4x3_diurno"
 
             def _scheme_from_schedule(value):
-                _schedule=norm(value).replace("hrs","").replace("hr","").replace(" ","")
-                _match=re.search(r"(\\d{1,2})a(\\d{1,2})",_schedule)
+                _schedule=re.sub(r"[^a-z0-9]","",norm(value)).replace("hrs","").replace("hr","")
+                _match=re.search(r"(\d{1,2})a(\d{1,2})",_schedule)
                 if not _match: return ""
                 _start=int(_match.group(1)); _end=int(_match.group(2))
                 if _start>=18 or _end<=9: return "4x3_nocturno"
