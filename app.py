@@ -155,6 +155,8 @@ def _attendance_shift(start,config=None):
 def _attendance_roster_shift(value,config=None):
     text=str(value or "").strip()
     folded=norm(text)
+    if "4x3" in folded and "noct" in folded: return "4×3 Nocturno"
+    if "4x3" in folded and ("diurno" in folded or "matut" in folded): return "4×3 Diurno"
     if "manana" in folded: return "Mañana"
     if "inter" in folded: return "Intermedio"
     if "tarde" in folded: return "Tarde"
@@ -1922,13 +1924,30 @@ def template_roster_from_upload(data, include_other_roles=False):
                 raise ValueError("La hoja Outbound OKI necesita PUESTO, TURNO, NOMBRE, CARGO y una columna CORREO/USUARIO.")
             _email_field=next(_field for _field in _email_headers if _field in _header_map)
             _rows=[]
-            def _shift_label(value):
+            def _shift_label(value, scheme=""):
                 _key=norm(value)
+                if scheme=="4x3_diurno": return "4×3 Diurno"
+                if scheme=="4x3_nocturno": return "4×3 Nocturno"
                 return {
                     "manana":"Mañana","matutino":"Mañana",
                     "intermedio":"Intermedio","tarde":"Tarde",
                     "noche":"Nocturno","nocturno":"Nocturno","mixto":"Mixto",
+                    "4x3":"4×3",
                 }.get(_key,str(value or "").strip())
+
+            def _scheme_from_title(value):
+                _title=norm(value)
+                if "4x3" not in _title.replace(" ",""): return ""
+                return "4x3_nocturno" if "nocturno" in _title else "4x3_diurno"
+
+            def _scheme_from_schedule(value):
+                _schedule=norm(value).replace("hrs","").replace("hr","").replace(" ","")
+                _match=re.search(r"(\\d{1,2})a(\\d{1,2})",_schedule)
+                if not _match: return ""
+                _start=int(_match.group(1)); _end=int(_match.group(2))
+                if _start>=18 or _end<=9: return "4x3_nocturno"
+                if 6<=_start<=10 and _end>=18: return "4x3_diurno"
+                return ""
 
             # La misma pestaña incluye arriba el bloque TURNOS LÍDERES.
             # Incorporar sus personas nombradas, sin vacantes, usando USUARIO como correo.
@@ -1963,10 +1982,24 @@ def template_roster_from_upload(data, include_other_roles=False):
                         "PERSONAL_TIPO":_role_label,
                         "ESTADO_PLANTILLA":"",
                     })
+            _schedule_field=next((_field for _field in ("horario","schedule") if _field in _header_map),None)
+            _active_4x3=""
             for _i in range(_header_idx+1,len(_raw)):
+                _first=_raw.iat[_i,0] if _raw.shape[1] else ""
+                _first_text="" if pd.isna(_first) else str(_first).strip()
+                _title_scheme=_scheme_from_title(_first_text)
+                if _title_scheme:
+                    _active_4x3=_title_scheme
+                    continue
                 def _value(_field):
                     _v=_raw.iat[_i,_header_map[_field]]
                     return "" if pd.isna(_v) else str(_v).strip()
+                _row_is_header=norm(_value("puesto"))=="puesto"
+                if _row_is_header:
+                    _prev=_raw.iat[_i-1,0] if _i>0 and _raw.shape[1] else ""
+                    _prev_text="" if pd.isna(_prev) else str(_prev).strip()
+                    if not _scheme_from_title(_prev_text):
+                        _active_4x3=""
                 _cargo=_value("cargo")
                 _cargo_key=norm(_cargo).replace("_","")
                 _nombre=_value("nombre")
@@ -1981,9 +2014,12 @@ def template_roster_from_upload(data, include_other_roles=False):
                     _tipo=_cargo.strip().title()
                 else:
                     continue
+                _schedule=_value(_schedule_field) if _schedule_field else ""
+                _row_scheme=_active_4x3 or _scheme_from_schedule(_schedule)
                 _rows.append({
                     "PICKER":_nombre,
-                    "TURNO_MAESTRO":_shift_label(_value("turno")),
+                    "TURNO_MAESTRO":_shift_label(_value("turno"),_row_scheme),
+                    "ESQUEMA_MAESTRO":"4×3 Diurno" if _row_scheme=="4x3_diurno" else ("4×3 Nocturno" if _row_scheme=="4x3_nocturno" else "Convencional"),
                     # Algunas filas de Outbound OKI dejan CORREO vacío, pero
                     # sí tienen el correo corporativo en USUARIO. Usarlo como
                     # respaldo mantiene la llave de identidad y el expediente.
@@ -2036,6 +2072,7 @@ def template_roster_from_upload(data, include_other_roles=False):
         tmp=pd.DataFrame({
             "PICKER":df[p].fillna("").astype(str).str.strip() if p else "",
             "TURNO_MAESTRO":df[sh].fillna("").astype(str).str.strip() if sh else "",
+            "ESQUEMA_MAESTRO":"Convencional",
             "CORREO":df[em].fillna("").astype(str).str.strip(),
             "SUPERVISOR":df[sup].fillna("").astype(str).str.strip() if sup else "",
             "AREA_MAESTRO":df[ar].fillna("").astype(str).str.strip() if ar else "",
@@ -2062,11 +2099,11 @@ def template_roster_from_upload(data, include_other_roles=False):
     rows=[]
     for ek,g in raw.groupby("_EMAIL_KEY",sort=False):
         row={"_EMAIL_KEY":ek}
-        for field in ["PICKER","TURNO_MAESTRO","CORREO","SUPERVISOR","AREA_MAESTRO","PERSONAL_TIPO","ESTADO_PLANTILLA"]:
+        for field in ["PICKER","TURNO_MAESTRO","ESQUEMA_MAESTRO","CORREO","SUPERVISOR","AREA_MAESTRO","PERSONAL_TIPO","ESTADO_PLANTILLA"]:
             vals=[v for v in g[field].tolist() if useful(v)]
             row[field]=str(vals[0]).strip() if vals else ""
         # Preferir el valor que aparezca más veces cuando existan varias fuentes.
-        for field in ["PICKER","TURNO_MAESTRO","SUPERVISOR","AREA_MAESTRO","PERSONAL_TIPO","ESTADO_PLANTILLA"]:
+        for field in ["PICKER","TURNO_MAESTRO","ESQUEMA_MAESTRO","SUPERVISOR","AREA_MAESTRO","PERSONAL_TIPO","ESTADO_PLANTILLA"]:
             vals=[str(v).strip() for v in g[field].tolist() if useful(v)]
             if vals:
                 if field=="PERSONAL_TIPO" and any("layout" in re.sub(r"[^a-z0-9]", "", norm(v)) for v in vals):
@@ -2079,6 +2116,8 @@ def template_roster_from_upload(data, include_other_roles=False):
         row["CORREO"]=emails[0] if emails else str(g["CORREO"].iloc[0]).strip()
         if not row.get("PERSONAL_TIPO"):
             row["PERSONAL_TIPO"]="Picker"
+        if not row.get("ESQUEMA_MAESTRO"):
+            row["ESQUEMA_MAESTRO"]="Convencional"
         rows.append(row)
 
     r=pd.DataFrame(rows)
