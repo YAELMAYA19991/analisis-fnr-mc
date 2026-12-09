@@ -1925,29 +1925,41 @@ def template_roster_from_upload(data, include_other_roles=False):
             _email_field=next(_field for _field in _email_headers if _field in _header_map)
             _rows=[]
             def _shift_label(value, scheme=""):
+                if scheme:
+                    return scheme
                 _key=norm(value)
-                if scheme=="4x3_diurno": return "4×3 Diurno"
-                if scheme=="4x3_nocturno": return "4×3 Nocturno"
                 return {
-                    "manana":"Mañana","matutino":"Mañana",
-                    "intermedio":"Intermedio","tarde":"Tarde",
-                    "noche":"Nocturno","nocturno":"Nocturno","mixto":"Mixto",
-                    "4x3":"4×3",
+                    "manana":"TURNO MATUTINO","matutino":"TURNO MATUTINO",
+                    "diurna":"TURNO MATUTINO","diurno":"TURNO MATUTINO",
+                    "intermedio":"TURNO INTERMEDIO",
+                    "tarde":"TURNO VESPERTINO","vespertino":"TURNO VESPERTINO",
+                    "noche":"TURNO NOCTURNO","nocturno":"TURNO NOCTURNO",
+                    "mixto":"TURNO NOCTURNO",
                 }.get(_key,str(value or "").strip())
 
-            def _scheme_from_title(value):
+            def _section_turn_label(value):
                 _title=norm(value)
                 _compact=re.sub(r"[^a-z0-9]","",_title)
-                if "4x3" not in _compact: return ""
-                return "4x3_nocturno" if "nocturno" in _title else "4x3_diurno"
+                if not _compact:
+                    return ""
+                _night="nocturno" in _compact or "nocturna" in _compact
+                _four="4x3" in _compact or "4x3" in _compact.replace("cuatroxtres","4x3")
+                if _four:
+                    if "domingo" in _compact or "miercoles" in _compact:
+                        return "TURNO NOCTURNO 4 X 3 Domingo a Miercoles" if _night else "TURNO MATUTINO 4 X 3 Domingo a Miercoles"
+                    if "lunes" in _compact or "sabado" in _compact:
+                        return "TURNO NOCTURNO 4 X 3 Lunes, Jueves, Viernes y Sabado" if _night else "TURNO MATUTINO 4 X 3 Lunes, Jueves, Viernes y Sabado"
+                if "matutino" in _compact or "manana" in _compact:
+                    return "TURNO MATUTINO"
+                if "intermedio" in _compact:
+                    return "TURNO INTERMEDIO"
+                if "vespertino" in _compact or "tarde" in _compact:
+                    return "TURNO VESPERTINO"
+                if _night:
+                    return "TURNO NOCTURNO"
+                return ""
 
             def _scheme_from_schedule(value):
-                _schedule=re.sub(r"[^a-z0-9]","",norm(value)).replace("hrs","").replace("hr","")
-                _match=re.search(r"(\d{1,2})a(\d{1,2})",_schedule)
-                if not _match: return ""
-                _start=int(_match.group(1)); _end=int(_match.group(2))
-                if _start>=18 or _end<=9: return "4x3_nocturno"
-                if 6<=_start<=10 and _end>=18: return "4x3_diurno"
                 return ""
 
             # La misma pestaña incluye arriba el bloque TURNOS LÍDERES.
@@ -1984,13 +1996,13 @@ def template_roster_from_upload(data, include_other_roles=False):
                         "ESTADO_PLANTILLA":"",
                     })
             _schedule_field=next((_field for _field in ("horario","schedule") if _field in _header_map),None)
-            _active_4x3=""
+            _active_turn_label=""
             for _i in range(_header_idx+1,len(_raw)):
                 _first=_raw.iat[_i,0] if _raw.shape[1] else ""
                 _first_text="" if pd.isna(_first) else str(_first).strip()
-                _title_scheme=_scheme_from_title(_first_text)
-                if _title_scheme:
-                    _active_4x3=_title_scheme
+                _section_label=_section_turn_label(_first_text)
+                if _section_label:
+                    _active_turn_label=_section_label
                     continue
                 def _value(_field):
                     _v=_raw.iat[_i,_header_map[_field]]
@@ -1999,8 +2011,9 @@ def template_roster_from_upload(data, include_other_roles=False):
                 if _row_is_header:
                     _prev=_raw.iat[_i-1,0] if _i>0 and _raw.shape[1] else ""
                     _prev_text="" if pd.isna(_prev) else str(_prev).strip()
-                    if not _scheme_from_title(_prev_text):
-                        _active_4x3=""
+                    if not _section_turn_label(_prev_text):
+                        _active_turn_label=""
+                    continue
                 _cargo=_value("cargo")
                 _cargo_key=norm(_cargo).replace("_","")
                 _nombre=_value("nombre")
@@ -2015,12 +2028,11 @@ def template_roster_from_upload(data, include_other_roles=False):
                     _tipo=_cargo.strip().title()
                 else:
                     continue
-                _schedule=_value(_schedule_field) if _schedule_field else ""
-                _row_scheme=_active_4x3 or _scheme_from_schedule(_schedule)
+                _row_scheme=_active_turn_label or _shift_label(_value("turno"))
                 _rows.append({
                     "PICKER":_nombre,
-                    "TURNO_MAESTRO":_shift_label(_value("turno"),_row_scheme),
-                    "ESQUEMA_MAESTRO":"4×3 Diurno" if _row_scheme=="4x3_diurno" else ("4×3 Nocturno" if _row_scheme=="4x3_nocturno" else "Convencional"),
+                    "TURNO_MAESTRO":_row_scheme,
+                    "ESQUEMA_MAESTRO":_row_scheme if "4 X 3" in _row_scheme else "Convencional",
                     # Algunas filas de Outbound OKI dejan CORREO vacío, pero
                     # sí tienen el correo corporativo en USUARIO. Usarlo como
                     # respaldo mantiene la llave de identidad y el expediente.
