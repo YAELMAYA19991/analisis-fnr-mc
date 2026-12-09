@@ -2345,7 +2345,7 @@ def attach(inc,base):
 @st.cache_data(show_spinner="Procesando los Excel por primera vez…",max_entries=2,ttl=86400)
 def prepare_source_frames(base_data,fnr_data,mc_data,roster_data,personnel_config_json):
     """Procesa y cruza las fuentes una vez por versión de archivos/configuración."""
-    _processing_cache_version = "incident-area-department-v2"
+    _processing_cache_version = "incident-area-department-v3-4x3"
     config=json.loads(personnel_config_json)
     base=parse_base(choose(sheets_from_bytes(base_data),["picker","lineas","resumen"]))
     fnr=parse_inc(choose(sheets_from_bytes(fnr_data),["fnr","detalle"]),"FNR")
@@ -2378,7 +2378,7 @@ def prepare_history_frames(base_data,fnr_data,mc_data,roster,personnel_config_js
     Se usa la plantilla consolidada actual como identidad canónica para poder
     comparar al mismo picker entre periodos sin pedir un cuarto archivo.
     """
-    _processing_cache_version = "incident-area-department-v2"
+    _processing_cache_version = "incident-area-department-v3-4x3"
     config=json.loads(personnel_config_json)
     hist_base=parse_base(choose(sheets_from_bytes(base_data),["picker","lineas","resumen"]))
     hist_fnr=parse_inc(choose(sheets_from_bytes(fnr_data),["fnr","detalle"]),"FNR")
@@ -4880,14 +4880,17 @@ def render_person_filters(df, key_prefix, include_picker=True, include_area=True
 def apply_person_filters(df, picker_sel="Todos", turn_sel="Todos", sup_sel="Todos", area_sel="Todos"):
     out=df.copy()
     if picker_sel!="Todos": out=out[out.PICKER==picker_sel]
-    if turn_sel!="Todos": out=out[out.TURNO.astype(str)==turn_sel]
+    if turn_sel!="Todos":
+        _turn_values=out["TURNO"].map(_attendance_roster_shift)
+        out=out[_turn_values.eq(_attendance_roster_shift(turn_sel))]
     if sup_sel!="Todos": out=out[out.SUPERVISOR.astype(str)==sup_sel]
     if area_sel!="Todos": out=out[out.AREA_BASE.astype(str)==area_sel]
     return out
 
 def context_values(df):
-    """Opciones del contexto global; se comparten entre todas las pestañas."""
-    turns=["Todos"]+sorted({str(x).strip() for x in df["TURNO"].tolist() if str(x).strip() and str(x)!="__EXCLUIDO__"}, key=lambda z:z.upper())
+    """Opciones del contexto global; turnos normalizados desde la plantilla."""
+    _turn_values=df["TURNO"].fillna("").astype(str).map(_attendance_roster_shift)
+    turns=["Todos"]+sorted({z for z in _turn_values.tolist() if z and z not in {"Sin turno","Sin dato","Otro horario"}}, key=lambda z:z.upper())
     sups=["Todos"]+sorted({str(x).strip() for x in df["SUPERVISOR"].tolist() if str(x).strip() and str(x)!="No asignado"}, key=lambda z:z.upper())
     areas=["Todos"]+sorted({str(x).strip() for x in df["AREA_BASE"].tolist() if str(x).strip() and str(x)!="No especificada"}, key=lambda z:z.upper())
     return turns,sups,areas
