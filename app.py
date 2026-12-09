@@ -2004,7 +2004,18 @@ def template_roster_from_upload(data, include_other_roles=False):
                         "ESTADO_PLANTILLA":"",
                     })
             _schedule_field=next((_field for _field in ("horario","schedule") if _field in _header_map),None)
+            # El encabezado principal está dentro de la primera sección de turnos.
+            # La etiqueta 4x3 aparece en la fila inmediatamente anterior al encabezado,
+            # por lo que hay que recuperarla antes de recorrer las personas; de lo
+            # contrario, el primer bloque se clasificaba solo como MATUTINO convencional.
             _active_turn_label=""
+            for _section_i in range(_header_idx-1,-1,-1):
+                _section_first=_raw.iat[_section_i,0] if _raw.shape[1] else ""
+                _section_first="" if pd.isna(_section_first) else str(_section_first).strip()
+                _section_candidate=_section_turn_label(_section_first)
+                if _section_candidate:
+                    _active_turn_label=_section_candidate
+                    break
             for _i in range(_header_idx+1,len(_raw)):
                 _first=_raw.iat[_i,0] if _raw.shape[1] else ""
                 _first_text="" if pd.isna(_first) else str(_first).strip()
