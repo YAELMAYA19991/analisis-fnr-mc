@@ -2053,6 +2053,65 @@ def template_roster_from_upload(data, include_other_roles=False):
             if not _rows:
                 raise ValueError("No encontré filas con CARGO Picker o Lay Out en Outbound OKI.")
             r=pd.DataFrame(_rows)
+            # Listado confirmado por operación: Matutino 4x3 Domingo a Miercoles.
+            _matutino_4x3_domingo={
+                "PEÑALOZA LOPEZ KARLA FERNANDA",
+                "MARTINEZ OROS LIZETH",
+                "CRUZ MILLAN JULIO GUSTAVO",
+                "HERNANDEZ VALDIVIESO VICENTE",
+                "GARDUÑO RODRIGUEZ ERIK",
+                "LUGO GOMEZ JOSE LUIS",
+                "AVILA AÑORVE ADRIAN",
+                "CASTRO MARTINEZ MAYRA JAQUELIN",
+                "SALAZAR HERNANDEZ MIGUEL ANGEL",
+                "PINEDA MACEDO VICENTE ULISES",
+                "HERNANDEZ CHAVEZ LUIS ENRIQUE",
+                "FLORES BARRERA JORGE",
+                "MONTES ORNELAS JESUS GRISELDA",
+                "DAZA RIVERA DALI DE JESUS",
+                "MEJIA DOMINGUEZ CAROLINA",
+                "VALDES DIAZ JOSE ENRIQUE",
+                "VALDEZ RAMIREZ RODRIGO ALBERTO",
+                "LOPEZ RAMIREZ AARON JAIR",
+                "MANZO BARAJAS FRANCES CAROLINA",
+                "HERNANDEZ MORALES OSCAR ALEJANDRO",
+                "LOPEZ GONZALEZ KIMBERLY SIDNEY",
+                "ALMAYELLI GAVIA HERNANDEZ",
+                "PEREZ MARTEL LEONEL",
+                "RODRIGUEZ RAMIREZ EDWIN",
+                "SANCHEZ MELCHOR JARED OMAN",
+                "LOPEZ GAMEZ SAMUEL",
+                "BOLAÑOS ALVAREZ GABRIEL",
+                "VAZQUEZ ZUÑIGA CRISTIAN JAIR",
+                "LOPEZ TORRES FABIAN",
+                "RAMIREZ DEL PILAR ARI SEBASTIAN",
+                "SANCHEZ MENESES ADAN ADRIAN",
+                "ESCUDERO REYNAS ULISES",
+                "MARTINEZ DOMINGUEZ MARIO ALBERTO",
+                "ZAVALA MANCILLA CLAUDIO IVAN",
+                "HERNANDEZ RUIZ NAIVY",
+                "ALVAREZ BURGOS SAUL",
+                "MUÑOZ RUIZ NAOMI MONSERRAT",
+                "SANCHEZ YEPEZ SAUL DARIO",
+                "QUINTO IBAÑEZ JOSE DANIEL",
+                "JUAREZ GAONA MIGUEL",
+                "ENRIQUEZ JUAREZ ITZEL",
+                "CALVO VALDEZ SANDRA",
+                "GARCIA MENDIETA VLADIMIR",
+                "GONZALEZ GARCIA BEATRIZ",
+                "BARCENAS LOPEZ JESUS",
+                "ALTAMIRANO LOPEZ JOSHUA ESAU",
+                "URIBE VAZQUEZ ANTARES",
+                "ROSALES GOMEZ MOISES",
+                "LEON GARCIA ADLAY GUADALUPE",
+                "HURTADO ZUÑIGA MIRIAM",
+                "HERNANDEZ ZAMORA JAN VIDAL",
+                "RAMOS RENTERIA CHRISTOPHER"
+            }
+            _matutino_4x3_keys={person_key(_name) for _name in _matutino_4x3_domingo}
+            _force_morning=r["PICKER"].map(person_key).isin(_matutino_4x3_keys)
+            r.loc[_force_morning,"TURNO_MAESTRO"]="TURNO MATUTINO 4 X 3 Domingo a Miercoles"
+            r.loc[_force_morning,"ESQUEMA_MAESTRO"]="4 X 3"
             r["_EMAIL_KEY"]=r["CORREO"].map(email_key)
             # Con correo, la identidad se deduplica por email; cuando falta,
             # se conserva el registro para el cruce conservador por nombre.
@@ -6713,11 +6772,15 @@ if _tab_active(i):
             with st.container(border=True):
                 _f1,_f2,_f3=st.columns([2,1,1])
                 _search=_f1.text_input("Buscar persona",placeholder="Escribe un nombre…",key="attendance_search")
-                _shift_filter=_f2.selectbox("Turno",["Todos"]+sorted(_att_df["Turno habitual"].dropna().unique().tolist(),key=lambda z:_shift_order.get(z,9)),key="attendance_shift_filter")
+                _shift_options=["Todos","NO CORRESPONDE AL 4X3 NOCTURNO"]+sorted(_att_df["Turno habitual"].dropna().unique().tolist(),key=lambda z:_shift_order.get(z,9))
+                _shift_filter=_f2.selectbox("Turno",list(dict.fromkeys(_shift_options)),key="attendance_shift_filter")
                 _sort=_f3.selectbox("Ordenar por",["Más faltas","Más retardos","Más minutos acumulados","Nombre"],key="attendance_sort")
                 _view=_att_df.copy()
                 if _search.strip(): _view=_view[_view["Persona"].map(norm).str.contains(norm(_search),regex=False)]
-                if _shift_filter!="Todos": _view=_view[_view["Turno habitual"]==_shift_filter]
+                if _shift_filter=="NO CORRESPONDE AL 4X3 NOCTURNO":
+                    _view=_view[_view["Turno habitual"].astype(str).str.contains("4 X 3",case=False,regex=False) & ~_view["Turno habitual"].astype(str).str.contains("NOCTURNO 4 X 3",case=False,regex=False)]
+                elif _shift_filter!="Todos":
+                    _view=_view[_view["Turno habitual"]==_shift_filter]
                 _sort_col={"Más faltas":"Faltas","Más retardos":"Retardos","Más minutos acumulados":"Minutos acumulados","Nombre":"Persona"}[_sort]
                 _view=_view.sort_values(_sort_col,ascending=(_sort=="Nombre"))
                 _show_cols=["Persona","Turno","Faltas","Retardos","Minutos acumulados","Personal en la app","Categoría en la app"]
