@@ -6772,13 +6772,15 @@ if _tab_active(i):
             with st.container(border=True):
                 _f1,_f2,_f3=st.columns([2,1,1])
                 _search=_f1.text_input("Buscar persona",placeholder="Escribe un nombre…",key="attendance_search")
-                _shift_options=["Todos","NO CORRESPONDE AL 4X3 NOCTURNO"]+sorted(_att_df["Turno habitual"].dropna().unique().tolist(),key=lambda z:_shift_order.get(z,9))
-                _shift_filter=_f2.selectbox("Turno",list(dict.fromkeys(_shift_options)),key="attendance_shift_filter")
+                _shift_options=["Todos","NO CORRESPONDE AL 4X3 NOCTURNO","4X3 MATUTINO 8 A 20:00"]+sorted(_att_df["Turno habitual"].dropna().unique().tolist(),key=lambda z:_shift_order.get(z,9))
+                _shift_filter=_f2.selectbox("Turno",list(dict.fromkeys(_shift_options)),key="attendance_shift_filter_v2")
                 _sort=_f3.selectbox("Ordenar por",["Más faltas","Más retardos","Más minutos acumulados","Nombre"],key="attendance_sort")
                 _view=_att_df.copy()
                 if _search.strip(): _view=_view[_view["Persona"].map(norm).str.contains(norm(_search),regex=False)]
                 if _shift_filter=="NO CORRESPONDE AL 4X3 NOCTURNO":
                     _view=_view[_view["Turno habitual"].astype(str).str.contains("4 X 3",case=False,regex=False) & ~_view["Turno habitual"].astype(str).str.contains("NOCTURNO 4 X 3",case=False,regex=False)]
+                elif _shift_filter=="4X3 MATUTINO 8 A 20:00":
+                    _view=_view[_view["Turno habitual"].astype(str).str.contains("MATUTINO 4 X 3",case=False,regex=False)]
                 elif _shift_filter!="Todos":
                     _view=_view[_view["Turno habitual"]==_shift_filter]
                 _sort_col={"Más faltas":"Faltas","Más retardos":"Retardos","Más minutos acumulados":"Minutos acumulados","Nombre":"Persona"}[_sort]
