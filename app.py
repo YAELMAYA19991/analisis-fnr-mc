@@ -155,13 +155,21 @@ def _attendance_shift(start,config=None):
 def _attendance_roster_shift(value,config=None):
     text=str(value or "").strip()
     folded=norm(text)
-    if "4x3" in folded and "noct" in folded: return "4×3 Nocturno"
-    if "4x3" in folded and ("diurno" in folded or "matut" in folded): return "4×3 Diurno"
-    if "manana" in folded: return "Mañana"
-    if "inter" in folded: return "Intermedio"
-    if "tarde" in folded: return "Tarde"
-    if "noct" in folded: return "Nocturno"
-    if "mixto" in folded: return "Mixto"
+    compact=re.sub(r"[^a-z0-9]","",folded)
+    if "4x3" in compact:
+        if "domingo" in compact or "miercoles" in compact:
+            return "TURNO NOCTURNO 4 X 3 Domingo a Miercoles" if "noct" in compact else "TURNO MATUTINO 4 X 3 Domingo a Miercoles"
+        if "lunes" in compact or "sabado" in compact:
+            return "TURNO NOCTURNO 4 X 3 Lunes, Jueves, Viernes y Sabado" if "noct" in compact else "TURNO MATUTINO 4 X 3 Lunes, Jueves, Viernes y Sabado"
+        return "TURNO NOCTURNO" if "noct" in compact else "TURNO MATUTINO"
+    if "matutino" in compact or "manana" in compact or "diurno" in compact:
+        return "TURNO MATUTINO"
+    if "intermedio" in compact or "inter" in compact:
+        return "TURNO INTERMEDIO"
+    if "vespertino" in compact or "tarde" in compact:
+        return "TURNO VESPERTINO"
+    if "nocturno" in compact or "noche" in compact:
+        return "TURNO NOCTURNO"
     start=_attendance_start_hour(value)
     return _attendance_shift(start,config) if start else "Sin turno"
 def _attendance_person_key(identifier, lastname, firstname):
