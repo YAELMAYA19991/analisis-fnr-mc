@@ -6256,10 +6256,42 @@ if _tab_active(b):
             cc=st.columns(2)
             with cc[0]:
                 st.markdown("**🔴 FNR · Faltantes no reportados**")
-                fprod=products(fnr,sp).head(15).copy()
-                if not fprod.empty:
-                    fprod.insert(0,"TIPO","FNR")
-                st.dataframe(fprod,use_container_width=True,hide_index=True)
+                st.caption("Detalle de cada artículo FNR con el pedido y la fecha en que se registró.")
+                _fnr_picker_detail=inc_fnr.copy()
+                for _field in ["FECHA","ORDER_NUMBER","PRODUCTO","AREA"]:
+                    if _field not in _fnr_picker_detail.columns:
+                        _fnr_picker_detail[_field]=""
+                    _fnr_picker_detail[_field]=_fnr_picker_detail[_field].fillna("").astype(str).str.strip()
+                    _fnr_picker_detail.loc[
+                        _fnr_picker_detail[_field].str.casefold().isin(["nan","none","nat","<na>"]),
+                        _field
+                    ]=""
+                _fnr_picker_detail["FECHA DEL PEDIDO"]=_fnr_picker_detail["FECHA"].map(
+                    lambda value: _audit_incident_date(value).strftime("%d/%m/%Y")
+                    if _audit_incident_date(value) else ""
+                )
+                _fnr_picker_detail["CANTIDAD"]=pd.to_numeric(
+                    _fnr_picker_detail.get("INCIDENCIAS",1),errors="coerce"
+                ).fillna(1)
+                _fnr_picker_view=(
+                    _fnr_picker_detail.groupby(
+                        ["FECHA DEL PEDIDO","ORDER_NUMBER","PRODUCTO","AREA"],
+                        as_index=False,dropna=False
+                    )["CANTIDAD"].sum()
+                    .rename(columns={
+                        "ORDER_NUMBER":"NÚMERO DE PEDIDO",
+                        "PRODUCTO":"ARTÍCULO",
+                        "AREA":"ÁREA",
+                    })
+                    .sort_values(["FECHA DEL PEDIDO","NÚMERO DE PEDIDO"],ascending=[False,True])
+                )
+                _fnr_picker_view=_fnr_picker_view[
+                    ["FECHA DEL PEDIDO","NÚMERO DE PEDIDO","ARTÍCULO","ÁREA","CANTIDAD"]
+                ]
+                if not _fnr_picker_view.empty:
+                    st.dataframe(_fnr_picker_view,use_container_width=True,hide_index=True)
+                else:
+                    st.info("Este picker no tiene artículos FNR en el periodo seleccionado.")
             with cc[1]:
                 st.markdown("**🟡 MC · Mala Calidad**")
                 mprod=products(mc,sp).head(15).copy()
