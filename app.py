@@ -152,6 +152,12 @@ def _attendance_shift(start,config=None):
             continue
     return "Otro horario"
 
+def _attendance_is_special_20_8(value):
+    """Identifica solo horarios explícitos 20:00–08:00 de la plantilla."""
+    text=norm(value)
+    match=re.search(r"(\\d{1,2})(?::(\\d{2}))?\\s*(?:a|[-–]|hasta)\\s*(\\d{1,2})(?::(\\d{2}))?",text)
+    return bool(match and int(match.group(1))==20 and int(match.group(3))==8)
+
 def _attendance_roster_shift(value,config=None):
     text=str(value or "").strip()
     folded=norm(text)
@@ -297,7 +303,7 @@ def build_attendance_summary(absence_bytes,tardy_bytes,absence_name="Faltas",tar
     def ensure_person(key,name):
         item=people.setdefault(key,{
             "nombre":name,"faltas":0,"retardos":0,"minutos_atraso":0,
-            "turnos":{},"cargos":set(),"turno_plantilla":"","supervisor":"","area":"",
+            "turnos":{},"cargos":set(),"turno_plantilla":"","horario_plantilla":"","supervisor":"","area":"",
         })
         if not item.get("nombre"): item["nombre"]=name
         return item
@@ -320,7 +326,10 @@ def build_attendance_summary(absence_bytes,tardy_bytes,absence_name="Faltas",tar
         minutes=_attendance_minutes(row.get("minutos_de_atraso",0))
         item["minutos_atraso"]+=minutes
         start=_attendance_start_hour(row.get("hora_inicio_turno",""))
-        shift=_attendance_shift(start,shift_config)
+        rr=_match_master_row(name,roster_df,"") if not roster_df.empty else None
+        roster_schedule=rr.get("HORARIO_MAESTRO","") if rr is not None else ""
+        is_special_20_8=(start.startswith("20:") and _attendance_is_special_20_8(roster_schedule))
+        shift="Nocturno 20:00–08:00" if is_special_20_8 else _attendance_shift(start,shift_config)
         item["turnos"][shift]=item["turnos"].get(shift,0)+1
         event_rows.append({"turno":shift,"persona_key":key,"minutos":minutes})
         _cargo=row.get("cargo",""); cargo="" if pd.isna(_cargo) else str(_cargo).strip()
@@ -335,6 +344,7 @@ def build_attendance_summary(absence_bytes,tardy_bytes,absence_name="Faltas",tar
             if rr is None: continue
             raw_shift=rr.get("TURNO_MAESTRO",rr.get("TURNO",""))
             item["turno_plantilla"]=_attendance_roster_shift(raw_shift,shift_config)
+            item["horario_plantilla"]=str(rr.get("HORARIO_MAESTRO","")).strip()
             item["supervisor"]=str(rr.get("SUPERVISOR","")).strip()
             item["area"]=str(rr.get("AREA_MAESTRO",rr.get("AREA_BASE",""))).strip()
 
@@ -364,6 +374,7 @@ def build_attendance_summary(absence_bytes,tardy_bytes,absence_name="Faltas",tar
             "Faltas":int(item["faltas"]),
             "Retardos":int(item["retardos"]),
             "Minutos acumulados":int(item["minutos_atraso"]),
+            "Horario plantilla":item.get("horario_plantilla","") or "Sin dato",
             "Cargo":", ".join(sorted(item["cargos"])) if item["cargos"] else "",
         })
         shift=usual if usual!="Varios turnos" else "Revisar turno"
@@ -2051,6 +2062,7 @@ def template_roster_from_upload(data, include_other_roles=False):
                 _rows.append({
                     "PICKER":_nombre,
                     "TURNO_MAESTRO":_row_scheme,
+                    "HORARIO_MAESTRO":_value(_schedule_field) if _schedule_field else "",
                     "ESQUEMA_MAESTRO":_row_scheme if "4 X 3" in _row_scheme else "Convencional",
                     # Algunas filas de Outbound OKI dejan CORREO vacío, pero
                     # sí tienen el correo corporativo en USUARIO. Usarlo como
@@ -6701,7 +6713,7 @@ if _tab_active(i):
             _att_context=json.dumps({
                 "shift":store.get("attendance_shift_config",{}),
                 "roster":[
-                    {"p":str(r.get("PICKER","")),"c":str(r.get("CORREO","")),"t":str(r.get("TURNO_MAESTRO","")),"s":str(r.get("SUPERVISOR","")),"a":str(r.get("AREA_MAESTRO",""))}
+                    {"p":str(r.get("PICKER","")),"c":str(r.get("CORREO","")),"t":str(r.get("TURNO_MAESTRO","")),"h":str(r.get("HORARIO_MAESTRO","")),"s":str(r.get("SUPERVISOR","")),"a":str(r.get("AREA_MAESTRO",""))}
                     for _,r in _attendance_roster.iterrows()
                 ] if isinstance(_attendance_roster,pd.DataFrame) else [],
             },ensure_ascii=False,sort_keys=True).encode("utf-8")
