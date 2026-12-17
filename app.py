@@ -140,10 +140,10 @@ def _attendance_shift(start,config=None):
     try: hour=int(str(start).split(":",1)[0])
     except Exception: return "Sin dato"
     rules=config or {
-        "Mañana":[6,7,8,9,10],
-        "Intermedio":[11],
-        "Tarde":[13,14],
-        "Nocturno":[22],
+        "Matutino":[6,7,8,9],
+        "Intermedio":[10,11],
+        "Tarde":[13],
+        "Nocturno":[20,22],
     }
     for label,hours in rules.items():
         try:
@@ -6659,18 +6659,18 @@ if _tab_active(i):
                     st.caption("El Excel se analiza en la carga y no modifica los registros guardados de faltas, retardos ni seguimientos.")
                 except Exception as _meal_error:
                     st.error(f"No pude procesar las checadas de comida: {_meal_error}")
-        _shift_cfg=store.get("attendance_shift_config",{}) or {"Mañana":[6,7,8,9,10],"Intermedio":[11],"Tarde":[13,14],"Nocturno":[22]}
+        _shift_cfg=store.get("attendance_shift_config",{}) or {"Matutino":[6,7,8,9],"Intermedio":[10,11],"Tarde":[13],"Nocturno":[20,22]}
         with st.expander("⚙️ Configurar horarios de turno",expanded=False):
             _sc1,_sc2,_sc3,_sc4=st.columns(4)
-            with _sc1: _morning=st.text_input("Mañana",value=",".join(map(str,_shift_cfg.get("Mañana",[6,7,8,9,10]))),key="shift_cfg_morning")
-            with _sc2: _middle=st.text_input("Intermedio",value=",".join(map(str,_shift_cfg.get("Intermedio",[11]))),key="shift_cfg_middle")
-            with _sc3: _afternoon=st.text_input("Tarde",value=",".join(map(str,_shift_cfg.get("Tarde",[13,14]))),key="shift_cfg_afternoon")
-            with _sc4: _night=st.text_input("Nocturno",value=",".join(map(str,_shift_cfg.get("Nocturno",[22]))),key="shift_cfg_night")
+            with _sc1: _morning=st.text_input("Matutino",value=",".join(map(str,_shift_cfg.get("Matutino",[6,7,8,9]))),key="shift_cfg_morning")
+            with _sc2: _middle=st.text_input("Intermedio",value=",".join(map(str,_shift_cfg.get("Intermedio",[10,11]))),key="shift_cfg_middle")
+            with _sc3: _afternoon=st.text_input("Tarde",value=",".join(map(str,_shift_cfg.get("Tarde",[13]))),key="shift_cfg_afternoon")
+            with _sc4: _night=st.text_input("Nocturno",value=",".join(map(str,_shift_cfg.get("Nocturno",[20,22]))),key="shift_cfg_night")
             if st.button("Guardar horarios",key="save_shift_config"):
                 try:
                     def _hours(text):
                         return sorted({int(x.strip()) for x in str(text).split(",") if x.strip() and 0<=int(x.strip())<=23})
-                    _new_cfg={"Mañana":_hours(_morning),"Intermedio":_hours(_middle),"Tarde":_hours(_afternoon),"Nocturno":_hours(_night)}
+                    _new_cfg={"Matutino":_hours(_morning),"Intermedio":_hours(_middle),"Tarde":_hours(_afternoon),"Nocturno":_hours(_night)}
                     if not all(_new_cfg.values()): raise ValueError("Cada turno debe tener al menos una hora.")
                     store["attendance_shift_config"]=_new_cfg
                     save_store(store)
@@ -6745,7 +6745,7 @@ if _tab_active(i):
             _k3.metric("Tiempo acumulado de retardos",f"{_hours} h {_mins:02d} min")
             _k4.metric("Personas en los reportes",f"{int(attendance_summary.get('total_personas',0)):,}")
 
-            _shift_order={"Mañana":0,"Intermedio":1,"Tarde":2,"Nocturno":3,"Sin turno":4,"Otro horario":5,"Revisar turno":6}
+            _shift_order={"Matutino":0,"Intermedio":1,"Tarde":2,"Nocturno":3,"Sin turno":4,"Otro horario":5,"Revisar turno":6}
             _tardy_shift_df=pd.DataFrame(attendance_summary.get("retardos_por_turno",[]))
             _absence_shift_df=pd.DataFrame(attendance_summary.get("faltas_por_turno",[]))
             if not _tardy_shift_df.empty:
