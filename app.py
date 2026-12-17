@@ -154,9 +154,9 @@ def _attendance_shift(start,config=None):
 
 def _attendance_is_special_20_8(value):
     """Identifica solo horarios explícitos 20:00–08:00 de la plantilla."""
-    text=norm(value)
-    match=re.search(r"(\\d{1,2})(?::(\\d{2}))?\\s*(?:a|[-–]|hasta)\\s*(\\d{1,2})(?::(\\d{2}))?",text)
-    return bool(match and int(match.group(1))==20 and int(match.group(3))==8)
+    text=str(value or "").strip().lower()
+    match=re.search(r"\\b20(?::?00)?\\s*(?:a|[-–]|hasta)\\s*0?8(?::?00)?\\b",text)
+    return bool(match)
 
 def _attendance_roster_shift(value,config=None):
     text=str(value or "").strip()
