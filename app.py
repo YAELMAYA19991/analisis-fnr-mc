@@ -6659,7 +6659,15 @@ if _tab_active(i):
                     st.caption("El Excel se analiza en la carga y no modifica los registros guardados de faltas, retardos ni seguimientos.")
                 except Exception as _meal_error:
                     st.error(f"No pude procesar las checadas de comida: {_meal_error}")
-        _shift_cfg=store.get("attendance_shift_config",{}) or {"Matutino":[6,7,8,9],"Intermedio":[10,11],"Tarde":[13],"Nocturno":[20,22]}
+        _shift_cfg=store.get("attendance_shift_config",{}) or {}
+        # Migra configuraciones anteriores y garantiza los horarios operativos vigentes.
+        _shift_cfg={
+            "Matutino":_shift_cfg.get("Matutino",_shift_cfg.get("Mañana",[6,7,8,9])),
+            "Intermedio":_shift_cfg.get("Intermedio",[10,11]),
+            "Tarde":_shift_cfg.get("Tarde",[13]),
+            "Nocturno":_shift_cfg.get("Nocturno",[20,22]),
+        }
+        store["attendance_shift_config"]=_shift_cfg
         with st.expander("⚙️ Configurar horarios de turno",expanded=False):
             _sc1,_sc2,_sc3,_sc4=st.columns(4)
             with _sc1: _morning=st.text_input("Matutino",value=",".join(map(str,_shift_cfg.get("Matutino",[6,7,8,9]))),key="shift_cfg_morning")
