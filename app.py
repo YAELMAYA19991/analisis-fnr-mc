@@ -6286,7 +6286,7 @@ if _tab_active(b):
                     .sort_values(["FECHA DEL PEDIDO","NÚMERO DE PEDIDO"],ascending=[False,True])
                 )
                 _fnr_picker_view=_fnr_picker_view[
-                    ["FECHA DEL PEDIDO","NÚMERO DE PEDIDO","ARTÍCULO","ÁREA","CANTIDAD"]
+                    ["FECHA DEL PEDIDO","NÚMERO DE PEDIDO","ARTÍCULO","CANTIDAD"]
                 ]
                 if not _fnr_picker_view.empty:
                     st.dataframe(_fnr_picker_view,use_container_width=True,hide_index=True)
