@@ -5472,10 +5472,44 @@ if _tab_active(a):
         st.caption("Artículos con incidencia dentro del mismo turno, supervisor y área seleccionados arriba.")
         tipo_articulos=st.radio("Tipo de incidencia",["FNR","MC"],horizontal=True,key="articulos_tipo")
         datos_articulos=fnr_bodega if tipo_articulos=="FNR" else mc_bodega
-        articulos_view=(datos_articulos.groupby(["PRODUCTO","AREA"],as_index=False).INCIDENCIAS.sum()
-                        .rename(columns={"INCIDENCIAS":"CANTIDAD"}).sort_values("CANTIDAD",ascending=False))
+        # Detalle trazable: conservar fecha y número de pedido para saber
+        # exactamente qué pedido originó cada incidencia de artículo.
+        _article_detail=datos_articulos.copy()
+        for _field in ["FECHA","ORDER_NUMBER","PRODUCTO","AREA"]:
+            if _field not in _article_detail.columns:
+                _article_detail[_field]=""
+            _article_detail[_field]=_article_detail[_field].fillna("").astype(str).str.strip()
+            _article_detail.loc[_article_detail[_field].str.lower().isin(["nan","none","nat"] ),_field]=""
+        _article_detail["INCIDENCIAS"]=pd.to_numeric(
+            _article_detail.get("INCIDENCIAS",1),errors="coerce"
+        ).fillna(1)
+        articulos_view=(
+            _article_detail.groupby(
+                ["FECHA","ORDER_NUMBER","PRODUCTO","AREA"],as_index=False,dropna=False
+            )["INCIDENCIAS"].sum()
+            .rename(columns={
+                "FECHA":"FECHA DEL PEDIDO",
+                "ORDER_NUMBER":"NÚMERO DE PEDIDO",
+                "PRODUCTO":"ARTÍCULO",
+                "AREA":"ÁREA",
+                "INCIDENCIAS":"CANTIDAD",
+            })
+        )
+        _date_parsed=pd.to_datetime(articulos_view["FECHA DEL PEDIDO"],errors="coerce",dayfirst=True)
+        articulos_view["_ORDEN_FECHA"]=_date_parsed
+        articulos_view=articulos_view.sort_values(
+            ["_ORDEN_FECHA","NÚMERO DE PEDIDO","CANTIDAD"],
+            ascending=[False,True,False],na_position="last"
+        ).drop(columns=["_ORDEN_FECHA"])
+        articulos_view["FECHA DEL PEDIDO"]=_date_parsed.dt.strftime("%d/%m/%Y").fillna(
+            articulos_view["FECHA DEL PEDIDO"]
+        )
         st.dataframe(articulos_view,use_container_width=True,hide_index=True)
-        st.caption(f"{len(articulos_view):,} artículos con incidencia · {int(articulos_view.CANTIDAD.sum()) if not articulos_view.empty else 0:,} incidencias dentro del contexto seleccionado.")
+        st.caption(
+            f"{len(articulos_view):,} registros de artículo/pedido · "
+            f"{int(articulos_view.CANTIDAD.sum()) if not articulos_view.empty else 0:,} incidencias "
+            "dentro del contexto seleccionado. Si el Excel no contiene fecha o número de pedido, se mostrarán vacíos."
+        )
 
         st.divider()
         st.subheader("📦 Pedidos")
