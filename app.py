@@ -627,8 +627,8 @@ def upload_history_rows():
                     meta=item.get("metadata") or {}
                     rows.append({"Archivo":label,"Versión":name,"Fecha de carga":str(item.get("updated_at") or item.get("created_at") or ""),"Tamaño (MB)":round(float(meta.get("size",0) or 0)/1048576,2)})
             return rows
-        except Exception as exc:
-            st.session_state["_cloud_connection_error"]=str(exc)
+        except Exception:
+            pass
     if not os.path.isdir(UPLOAD_HISTORY_DIR): return rows
     for key,label in labels.items():
         folder=os.path.join(UPLOAD_HISTORY_DIR,key)
@@ -655,8 +655,8 @@ def upload_history_zip():
                         object_key=f"{prefix}/{name}"
                         data=cloud_download(object_key,missing_ok=True)
                         if data is not None: zf.writestr(f"{key}/{name}",data)
-            except Exception as exc:
-                st.session_state["_cloud_connection_error"]=str(exc)
+            except Exception:
+                pass
         if not zf.namelist() and os.path.isdir(UPLOAD_HISTORY_DIR):
             for root,_,files in os.walk(UPLOAD_HISTORY_DIR):
                 for name in files:
@@ -676,8 +676,8 @@ def persisted_status():
         try:
             remote={str(item.get("name","")) for item in cloud_list("uploads/current",20) if item.get("id") is not None}
             status={k:(f"{k}.xlsx" in remote) or status[k] for k in status}
-        except Exception as exc:
-            st.session_state["_cloud_connection_error"]=str(exc)
+        except Exception:
+            pass
     return status
 
 def migrate_local_upload_history_to_cloud():
