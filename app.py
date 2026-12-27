@@ -620,12 +620,13 @@ def upload_history_rows():
     labels={"base_picker":"Base de Pickers / Líneas","detalle_fnr":"Detalle FNR","detalle_mc":"Detalle Mala Calidad","plantilla_personal":"Plantilla consolidada"}
     if cloud_enabled() and not st.session_state.get("_cloud_connection_error"):
         try:
-                for key,label in labels.items():
-                    for item in cloud_list(f"upload_history/{key}",MAX_UPLOAD_HISTORY+5):
+            for key,label in labels.items():
+                for item in cloud_list(f"upload_history/{key}",MAX_UPLOAD_HISTORY+5):
                     name=str(item.get("name","")).strip()
                     if not name or item.get("id") is None: continue
                     meta=item.get("metadata") or {}
                     rows.append({"Archivo":label,"Versión":name,"Fecha de carga":str(item.get("updated_at") or item.get("created_at") or ""),"Tamaño (MB)":round(float(meta.get("size",0) or 0)/1048576,2)})
+            return rows
         except Exception as exc:
             st.session_state["_cloud_connection_error"]=str(exc)
     if not os.path.isdir(UPLOAD_HISTORY_DIR): return rows
@@ -647,7 +648,7 @@ def upload_history_zip():
         if cloud_enabled() and not st.session_state.get("_cloud_connection_error"):
             try:
                 for key in ["base_picker","detalle_fnr","detalle_mc","plantilla_personal"]:
-                prefix=f"upload_history/{key}"
+                    prefix=f"upload_history/{key}"
                     for item in cloud_list(prefix,MAX_UPLOAD_HISTORY+5):
                         name=str(item.get("name","")).strip()
                         if not name or item.get("id") is None: continue
@@ -656,7 +657,7 @@ def upload_history_zip():
                         if data is not None: zf.writestr(f"{key}/{name}",data)
             except Exception as exc:
                 st.session_state["_cloud_connection_error"]=str(exc)
-        elif os.path.isdir(UPLOAD_HISTORY_DIR):
+        if not zf.namelist() and os.path.isdir(UPLOAD_HISTORY_DIR):
             for root,_,files in os.walk(UPLOAD_HISTORY_DIR):
                 for name in files:
                     path=os.path.join(root,name)
