@@ -618,7 +618,7 @@ def _load_persisted_upload_bytes(key):
 def upload_history_rows():
     rows=[]
     labels={"base_picker":"Base de Pickers / Líneas","detalle_fnr":"Detalle FNR","detalle_mc":"Detalle Mala Calidad","plantilla_personal":"Plantilla consolidada"}
-    if cloud_enabled() and not st.session_state.get("_cloud_connection_error"):
+    if cloud_enabled():
         try:
             for key,label in labels.items():
                 for item in cloud_list(f"upload_history/{key}",MAX_UPLOAD_HISTORY+5):
@@ -645,7 +645,7 @@ def upload_history_rows():
 def upload_history_zip():
     out=io.BytesIO()
     with zipfile.ZipFile(out,"w",compression=zipfile.ZIP_DEFLATED) as zf:
-        if cloud_enabled() and not st.session_state.get("_cloud_connection_error"):
+        if cloud_enabled():
             try:
                 for key in ["base_picker","detalle_fnr","detalle_mc","plantilla_personal"]:
                     prefix=f"upload_history/{key}"
@@ -672,7 +672,7 @@ def load_persisted_upload(key):
 @st.cache_data(show_spinner=False,max_entries=1,ttl=60)
 def persisted_status():
     status={k: os.path.exists(v) and os.path.getsize(v)>0 for k,v in PERSIST_FILES.items()}
-    if cloud_enabled() and not st.session_state.get("_cloud_connection_error"):
+    if cloud_enabled():
         try:
             remote={str(item.get("name","")) for item in cloud_list("uploads/current",20) if item.get("id") is not None}
             status={k:(f"{k}.xlsx" in remote) or status[k] for k in status}
