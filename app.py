@@ -559,7 +559,30 @@ def persist_upload(upload, key):
 
 def persist_uploaded_once(upload,key):
     """Evita volver a guardar el mismo archivo tras cada interacción de Streamlit."""
-    if upload is None: return load_persisted_upload(key)
+    if upload is None:
+        # Si una descarga remota falla, no debe derribar el dashboard. Evitar
+        # repetir intentos DNS para los otros Excel durante el mismo arranque.
+        if st.session_state.get("_cloud_connection_error"):
+            path=PERSIST_FILES[key]
+            if os.path.exists(path):
+                try:
+                    with open(path,"rb") as f: local_data=f.read()
+                    return io.BytesIO(local_data) if local_data else None
+                except OSError:
+                    return None
+            return None
+        try:
+            return load_persisted_upload(key)
+        except Exception as exc:
+            st.session_state["_cloud_connection_error"]=str(exc)
+            path=PERSIST_FILES[key]
+            if os.path.exists(path):
+                try:
+                    with open(path,"rb") as f: local_data=f.read()
+                    return io.BytesIO(local_data) if local_data else None
+                except OSError:
+                    pass
+            return None
     file_id=getattr(upload,"file_id",None) or getattr(upload,"id",None)
     identity=(file_id,str(getattr(upload,"name","")),int(getattr(upload,"size",0) or 0))
     if not file_id:
@@ -595,14 +618,16 @@ def _load_persisted_upload_bytes(key):
 def upload_history_rows():
     rows=[]
     labels={"base_picker":"Base de Pickers / Líneas","detalle_fnr":"Detalle FNR","detalle_mc":"Detalle Mala Calidad","plantilla_personal":"Plantilla consolidada"}
-    if cloud_enabled():
-        for key,label in labels.items():
-            for item in cloud_list(f"upload_history/{key}",MAX_UPLOAD_HISTORY+5):
-                name=str(item.get("name","")).strip()
-                if not name or item.get("id") is None: continue
-                meta=item.get("metadata") or {}
-                rows.append({"Archivo":label,"Versión":name,"Fecha de carga":str(item.get("updated_at") or item.get("created_at") or ""),"Tamaño (MB)":round(float(meta.get("size",0) or 0)/1048576,2)})
-        return rows
+    if cloud_enabled() and not st.session_state.get("_cloud_connection_error"):
+        try:
+                for key,label in labels.items():
+                    for item in cloud_list(f"upload_history/{key}",MAX_UPLOAD_HISTORY+5):
+                    name=str(item.get("name","")).strip()
+                    if not name or item.get("id") is None: continue
+                    meta=item.get("metadata") or {}
+                    rows.append({"Archivo":label,"Versión":name,"Fecha de carga":str(item.get("updated_at") or item.get("created_at") or ""),"Tamaño (MB)":round(float(meta.get("size",0) or 0)/1048576,2)})
+        except Exception as exc:
+            st.session_state["_cloud_connection_error"]=str(exc)
     if not os.path.isdir(UPLOAD_HISTORY_DIR): return rows
     for key,label in labels.items():
         folder=os.path.join(UPLOAD_HISTORY_DIR,key)
@@ -619,15 +644,18 @@ def upload_history_rows():
 def upload_history_zip():
     out=io.BytesIO()
     with zipfile.ZipFile(out,"w",compression=zipfile.ZIP_DEFLATED) as zf:
-        if cloud_enabled():
-            for key in ["base_picker","detalle_fnr","detalle_mc","plantilla_personal"]:
+        if cloud_enabled() and not st.session_state.get("_cloud_connection_error"):
+            try:
+                for key in ["base_picker","detalle_fnr","detalle_mc","plantilla_personal"]:
                 prefix=f"upload_history/{key}"
-                for item in cloud_list(prefix,MAX_UPLOAD_HISTORY+5):
-                    name=str(item.get("name","")).strip()
-                    if not name or item.get("id") is None: continue
-                    object_key=f"{prefix}/{name}"
-                    data=cloud_download(object_key,missing_ok=True)
-                    if data is not None: zf.writestr(f"{key}/{name}",data)
+                    for item in cloud_list(prefix,MAX_UPLOAD_HISTORY+5):
+                        name=str(item.get("name","")).strip()
+                        if not name or item.get("id") is None: continue
+                        object_key=f"{prefix}/{name}"
+                        data=cloud_download(object_key,missing_ok=True)
+                        if data is not None: zf.writestr(f"{key}/{name}",data)
+            except Exception as exc:
+                st.session_state["_cloud_connection_error"]=str(exc)
         elif os.path.isdir(UPLOAD_HISTORY_DIR):
             for root,_,files in os.walk(UPLOAD_HISTORY_DIR):
                 for name in files:
@@ -643,9 +671,12 @@ def load_persisted_upload(key):
 @st.cache_data(show_spinner=False,max_entries=1,ttl=60)
 def persisted_status():
     status={k: os.path.exists(v) and os.path.getsize(v)>0 for k,v in PERSIST_FILES.items()}
-    if cloud_enabled():
-        remote={str(item.get("name","")) for item in cloud_list("uploads/current",20) if item.get("id") is not None}
-        status={k:(f"{k}.xlsx" in remote) or status[k] for k in status}
+    if cloud_enabled() and not st.session_state.get("_cloud_connection_error"):
+        try:
+            remote={str(item.get("name","")) for item in cloud_list("uploads/current",20) if item.get("id") is not None}
+            status={k:(f"{k}.xlsx" in remote) or status[k] for k in status}
+        except Exception as exc:
+            st.session_state["_cloud_connection_error"]=str(exc)
     return status
 
 def migrate_local_upload_history_to_cloud():
@@ -4603,7 +4634,7 @@ with st.sidebar:
     if st.session_state.get("_cloud_connection_error"):
         st.error("Supabase no responde. La aplicación inició con la última copia local disponible; los cambios nuevos que requieran respaldo en nube no se guardarán hasta recuperar la conexión.")
         st.caption(str(st.session_state.get("_cloud_connection_error"))[:350])
-    if cloud_enabled():
+    if cloud_enabled() and not st.session_state.get("_cloud_connection_error"):
         _,_,cloud_bucket=cloud_config()
         st.success(f"☁️ Respaldo en nube activo · {cloud_bucket}")
         if cloud_migrated:
@@ -4613,7 +4644,7 @@ with st.sidebar:
         if cloud_missing:
             st.warning(f"{cloud_missing} archivos antiguos no estaban disponibles en el servidor para migrarlos.")
     else:
-        st.warning("Respaldo en nube pendiente: configura SUPABASE_URL y SUPABASE_SECRET_KEY en los secretos del servidor.")
+        st.warning("Respaldo en nube no disponible temporalmente. Los archivos remotos no se modificarán; se usará una copia local si existe.")
         st.caption('Agrega también SUPABASE_STORAGE_BUCKET="control-fnr-mc". El bucket privado se crea automáticamente al conectar.')
     with st.expander("📁 Actualizar archivos operativos",expanded=False):
         st.caption("Carga los Excel que alimentan el análisis. Se conserva cada versión en el historial.")
