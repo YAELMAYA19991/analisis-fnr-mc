@@ -974,7 +974,18 @@ def save_followup_entry(store,picker,kind,registro,aliases=None,identity_email="
 
 def _load_store_from_sources():
     ensure_persist_dir()
-    cloud_main=_cloud_json_read(CLOUD_STORE_KEY,{}) if cloud_enabled() else {}
+    # La nube puede sufrir una caída DNS/transitoria. Nunca debe impedir que
+    # Streamlit arranque: se recupera la última copia local y se conserva el
+    # error para mostrarlo al usuario. No se escribe nada en la nube durante
+    # este modo degradado.
+    cloud_error=""
+    cloud_main={}
+    if cloud_enabled():
+        try:
+            cloud_main=_cloud_json_read(CLOUD_STORE_KEY,{})
+        except Exception as exc:
+            cloud_error=str(exc)
+            st.session_state["_cloud_connection_error"]=cloud_error
     if cloud_main:
         data=cloud_main if isinstance(cloud_main,dict) else {}
     else:
@@ -1003,13 +1014,17 @@ def _load_store_from_sources():
     # que venía dentro del JSON principal.
     for field,(cloud_key,local_path,default) in STORE_SHARDS.items():
         shard=None
-        if cloud_enabled():
-            raw=cloud_download(cloud_key,missing_ok=True)
-            if raw is not None:
-                try:
-                    shard=json.loads(raw.decode("utf-8"))
-                except (ValueError,UnicodeDecodeError) as exc:
-                    raise RuntimeError(f"El archivo {cloud_key} no contiene JSON válido; se bloqueó la carga para evitar sobrescribir los datos.") from exc
+        if cloud_enabled() and not cloud_error:
+            try:
+                raw=cloud_download(cloud_key,missing_ok=True)
+                if raw is not None:
+                    try:
+                        shard=json.loads(raw.decode("utf-8"))
+                    except (ValueError,UnicodeDecodeError) as exc:
+                        raise RuntimeError(f"El archivo {cloud_key} no contiene JSON válido; se bloqueó la carga para evitar sobrescribir los datos.") from exc
+            except Exception as exc:
+                cloud_error=str(exc)
+                st.session_state["_cloud_connection_error"]=cloud_error
         if shard is None and os.path.exists(local_path):
             shard=_json_local_read(local_path,default)
         if shard is not None:
@@ -1022,7 +1037,12 @@ def _load_store_from_sources():
             else:
                 data[field]=shard
 
-    _load_followup_journal(data)
+    if cloud_enabled() and not cloud_error:
+        try:
+            _load_followup_journal(data)
+        except Exception as exc:
+            cloud_error=str(exc)
+            st.session_state["_cloud_connection_error"]=cloud_error
     # Mantener copia local útil para recuperación.
     main_local={k:v for k,v in data.items() if k not in STORE_SHARDS}
     try: _json_atomic_write(STORE_FILE,main_local)
@@ -4543,9 +4563,18 @@ st.caption("Control operativo de pickers, calidad, seguimiento y procesos")
 # Estado persistente: se carga antes de construir los widgets.
 store=load_store()
 if "_startup_migrations_done" not in st.session_state:
-    _migration_result=migrate_local_assets_to_cloud(store)
-    _history_migrated=migrate_local_upload_history_to_cloud()
-    st.session_state["_startup_migrations_done"]=(_migration_result[0],_migration_result[1],_history_migrated)
+    # No iniciar migraciones remotas si la lectura inicial ya detectó una
+    # caída de red/DNS: la aplicación debe seguir disponible en modo local.
+    if st.session_state.get("_cloud_connection_error"):
+        st.session_state["_startup_migrations_done"]=(0,0,0)
+    else:
+        try:
+            _migration_result=migrate_local_assets_to_cloud(store)
+            _history_migrated=migrate_local_upload_history_to_cloud()
+            st.session_state["_startup_migrations_done"]=(_migration_result[0],_migration_result[1],_history_migrated)
+        except Exception as _migration_error:
+            st.session_state["_cloud_connection_error"]=str(_migration_error)
+            st.session_state["_startup_migrations_done"]=(0,0,0)
 cloud_migrated,cloud_missing,cloud_history_migrated=st.session_state["_startup_migrations_done"]
 store.setdefault("excluded_orders", [])
 store.setdefault("feedback_rows", [])
@@ -4571,6 +4600,9 @@ if not st.session_state.get("_followup_categories_normalized"):
 
 with st.sidebar:
     st.header("Control operativo")
+    if st.session_state.get("_cloud_connection_error"):
+        st.error("Supabase no responde. La aplicación inició con la última copia local disponible; los cambios nuevos que requieran respaldo en nube no se guardarán hasta recuperar la conexión.")
+        st.caption(str(st.session_state.get("_cloud_connection_error"))[:350])
     if cloud_enabled():
         _,_,cloud_bucket=cloud_config()
         st.success(f"☁️ Respaldo en nube activo · {cloud_bucket}")
