@@ -2412,7 +2412,7 @@ def attach(inc,base):
 @st.cache_data(show_spinner="Procesando los Excel por primera vez…",max_entries=2,ttl=86400)
 def prepare_source_frames(base_data,fnr_data,mc_data,roster_data,personnel_config_json):
     """Procesa y cruza las fuentes una vez por versión de archivos/configuración."""
-    _processing_cache_version = "incident-area-department-v3-4x3"
+    _processing_cache_version = "incident-area-department-v3-4x3-mc-history-schema-guard"
     config=json.loads(personnel_config_json)
     base=parse_base(choose(sheets_from_bytes(base_data),["picker","lineas","resumen"]))
     fnr=parse_inc(choose(sheets_from_bytes(fnr_data),["fnr","detalle"]),"FNR")
@@ -2887,13 +2887,27 @@ def _audit_history_30days_cached(current_fnr,current_mc,roster,today_iso,fnr_nam
         current_hash=hashlib.sha256(now_bytes).hexdigest()
         versions.append(canonicalize_incidents(_audit_parse_history_bytes(now_bytes,tipo),roster))
         seen_hash.add(current_hash)
+        _incompatible_archives=[]
         for name in names:
-            fingerprint,parsed=_audit_archive_parsed_version(key,name,tipo)
+            try:
+                fingerprint,parsed=_audit_archive_parsed_version(key,name,tipo)
+            except ValueError as exc:
+                # El historial puede contener exportaciones antiguas con otro esquema.
+                # No dejar que una versión histórica incompatible bloquee la auditoría
+                # actual ni la lectura del archivo vigente.
+                _message=str(exc)
+                if "necesita PICKER/nombre o una columna de CORREO" in _message:
+                    _incompatible_archives.append(str(name))
+                    continue
+                raise
             if fingerprint in seen_hash:
                 continue
             seen_hash.add(fingerprint)
             versions.append(canonicalize_incidents(parsed,roster))
         frame,stats=audit_dedupe_30day_versions(versions,today)
+        if _incompatible_archives:
+            stats=dict(stats) if isinstance(stats,dict) else {"resumen":stats}
+            stats["archivos_historicos_omitidos_por_formato"]=len(_incompatible_archives)
         if not frame.empty:
             frame=attach(frame,identity)
             frame["CORREO_KEY"]=frame.get("CORREO",pd.Series("",index=frame.index)).map(email_key)
