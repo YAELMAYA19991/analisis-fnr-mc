@@ -2323,14 +2323,17 @@ def parse_inc(df,tipo):
     Si el detalle no trae correo, se cruza después contra la base/plantilla
     por el nombre y, una vez resuelto, se conserva el correo canónico del Master.
     """
-    p=col(df,["picker","picker_nombre","email_picker","nombre","persona"])
+    # El export de MC de Coyoacán identifica a la persona con RIDER_NAME
+    # y su correo con EMAIL_PICKER. Mantenerlos separados evita tratar el correo
+    # como nombre y permite que el cruce posterior use la identidad correcta.
+    p=col(df,["rider_name","picker","picker_nombre","nombre","nombre completo","persona","colaborador","empleado","email_picker"])
     prod=col(df,["product","producto","item","articulo","artículo"])
     sku=col(df,["sku","seller_sku","product_sku","codigo_sku","código sku","item_sku"])
     order=col(df,["order_number","order","pedido","numero_pedido","order_id"])
     ar=col(df,["department","departamento","area","depto"])
     sh=col(df,["turno","shift"]); fe=col(df,["date","fecha","created_at"])
     qty=col(df,["cantidad","qty","quantity"])
-    em=col(df,["codigo_correo","codigo + correo","correo","email","usuario"])
+    em=col(df,["email_picker","codigo_correo","codigo + correo","correo","email","usuario"])
     if not p and not em:
         raise ValueError(f"El detalle {tipo} necesita PICKER/nombre o una columna de CORREO.")
     picker_values=df[p].fillna("").astype(str).str.strip() if p else df[em].fillna("").astype(str).str.strip().map(email_name_tokens).map(lambda z:" ".join(sorted(z)))
