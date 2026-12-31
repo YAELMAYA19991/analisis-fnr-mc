@@ -6118,8 +6118,13 @@ if _tab_active(o):
                                 )
                                 with st.expander("Ajustar cantidad sugerida",expanded=False):
                                     _audit_percent=st.slider(
-                                        "Porcentaje máximo por hora",5,30,20,1,
-                                        format="%d%%",key="audit_share_percent",
+                                        "Porcentaje máximo por hora",
+                                        min_value=5,
+                                        max_value=100,
+                                        value=30,
+                                        step=1,
+                                        format="%d%%",
+                                        key="audit_share_percent",
                                     )
                                     _hide_done=st.checkbox("Ocultar pedidos ya auditados",value=True,key="audit_hide_done")
                                 if "_audit_percent" not in locals():
